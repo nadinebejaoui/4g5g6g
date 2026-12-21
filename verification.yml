@@ -1,0 +1,48 @@
+# Vérifications automatiques à chaque envoi sur GitHub.
+# Elles contrôlent le code, la documentation et la compilation du rapport ;
+# elles ne remplacent pas les tests sur la machine du laboratoire, qui exigent
+# Docker, le module gtp5g et OAI.
+name: verification
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  code:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils
+        run: sudo apt-get update && sudo apt-get install -y shellcheck python3-matplotlib
+      - name: Syntaxe des scripts
+        run: make verifier
+      - name: Analyse statique des scripts shell
+        run: make shellcheck
+      - name: Tests des parseurs (données synthétiques)
+        run: make tests PY=python3
+      - name: Aucun secret versionné
+        run: |
+          test ! -f secrets.env
+          grep -oE '[0-9a-fA-F]{32}' secrets.env.exemple > /tmp/cles
+          ! grep -rIil -F -f /tmp/cles --exclude-dir=.git --exclude=secrets.env.exemple .
+
+  rapport:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y latexmk texlive-latex-recommended texlive-latex-extra \
+            texlive-lang-french texlive-science texlive-pictures texlive-fonts-recommended lmodern
+      - name: Rapport
+        run: make rapport
+      - name: Soutenance
+        run: make soutenance
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pdf
+          path: |
+            report/rapport.pdf
+            presentation/soutenance.pdf
